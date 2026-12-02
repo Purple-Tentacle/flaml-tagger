@@ -105,14 +105,14 @@ def parse(page, source=""):
 
     # one <ol> per CD
     discs = []
-    for ol in re.findall(r"<ol[^>]*>(.*?)</ol>", find_section(secs, "Tracks"), flags=re.S | re.I):
-        items = [text(t) for t in re.split(r"<li[^>]*>", ol, flags=re.I)[1:]]
+    # split on the opening tags: some pages have no or a wrong closing tag
+    for ol in re.split(r"<ol[^>]*>", find_section(secs, "Tracks"), flags=re.I)[1:]:
+        ol = re.split(r"</ol>", ol, flags=re.I)[0]
+        items = [text(re.split(r"</li>", t, flags=re.I)[0])
+                 for t in re.split(r"<li[^>]*>", ol, flags=re.I)[1:]]
         items = [t for t in items if t]
         if items:
             discs.append(items)
-    if not discs:
-        warnings.append("no tracks found")
-
     return {
         "number": number,
         "album": album,
@@ -272,6 +272,10 @@ def batch(args):
             continue
         data, warnings = cache[number]
         data = dict(data)
+        if not data["discs"]:
+            print("no tracks found on the page of episode {}, skipping {}".format(number, directory))
+            counts["failed"] += 1
+            continue
         disc, note = guess_disc(data, directory, flacs)
         select_disc(data, disc)
         with open(target, "w", encoding="utf-8") as fh:
@@ -325,6 +329,8 @@ def main():
         select_disc(data, args.disc)
     except (OSError, ValueError) as err:
         sys.exit("error: {}: {}".format(args.source, err))
+    if not data["tracks"]:
+        sys.exit("error: {}: no tracks found on the page, nothing written".format(args.source))
     artists = data["artists"]
     if args.disc is None and len(data["discs"]) > 1:
         warnings.append("page lists {} discs, all tracks were put into one list; "

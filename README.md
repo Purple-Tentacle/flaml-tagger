@@ -192,6 +192,7 @@ A warning is printed if the number of flac-files and titles differ, as tag.sh wi
 
 - an existing tags.yaml is not overwritten without `--force`
 - if something is not found on the page, a warning is printed and the value stays empty
+- if no titles are found on the page, no tags.yaml is written
 - in batch mode, directories without an episode number in the name and episodes that cannot be loaded are skipped; the exit-code is 1 if this happened
 
 # Tagging a whole collection
