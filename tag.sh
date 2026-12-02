@@ -1,4 +1,14 @@
 #!/bin/bash
+# Tag the flac-files of a directory based on its tags.yaml.
+#   tag.sh <directory>      one directory
+#   tag.sh -b <directory>   batch: every subdirectory with flac-files
+
+batch=0
+if [ "$1" == "-b" ]; then
+    batch=1
+    shift
+fi
+
 if [ -z "$1" ]; then
     echo "please provide directory path of files to be tagged"
     exit 1
@@ -14,6 +24,37 @@ fi
 # a trailing / on the directory argument is fine, drop it
 if [ "$1" != "/" ]; then
     set -- "${1%/}"
+fi
+
+# batch mode: run this script for every directory below $1 that contains flac-files
+if [ "$batch" -eq 1 ]; then
+    tagged=0
+    skipped=0
+    failed=0
+    # deepest directories first, as tagging renames the directory
+    while IFS= read -r -d '' entry; do
+        dir="${entry#*/}"
+        if [ -z "$(find "$dir" -maxdepth 1 -type f -name '*.flac' -print -quit)" ]; then
+            continue
+        fi
+        if [ ! -f "$dir/tags.yaml" ]; then
+            echo "no tags.yaml, skipping $dir"
+            skipped=$((skipped + 1))
+            continue
+        fi
+        echo "=== $dir"
+        if "$BASH" "$0" "$dir"; then
+            tagged=$((tagged + 1))
+        else
+            echo "failed: $dir"
+            failed=$((failed + 1))
+        fi
+    done < <(find "$1" -mindepth 1 -type d -printf '%d/%p\0' | sort -z -t/ -k1,1nr -k2)
+    echo "tagged: $tagged, skipped: $skipped, failed: $failed"
+    if [ "$failed" -gt 0 ]; then
+        exit 8
+    fi
+    exit 0
 fi
 
 # check if tags.yaml file exists
@@ -90,11 +131,16 @@ done
 # compare current directory name with intended name
 # the renamed directory stays next to the old one
 target="$(dirname "$1")/$album"
-if [ "$(basename "$1")" != "$album" ]; then
+if [ "$(basename "$1")" == "$album" ]; then
+    echo "directory name is ok, no rename needed"
+elif [ "$disctotal" -gt 1 ] 2>/dev/null; then
+    # all discs of an album would get the same directory name
+    echo "disc $discnumber of $disctotal, directory is not renamed"
+elif [ -e "$target" ]; then
+    echo "not renaming directory, $target already exists"
+else
     echo "renaming directory to" "$target"
     mv "$1" "$target" #rename directory
-else
-    echo "directory name is ok, no rename needed"
 fi
 
 echo "done."

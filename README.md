@@ -33,6 +33,33 @@ This is why I came up with the idea of having a file inside the folder of each a
 ./tag.sh '004 Die schwarze Katze'
 ```
 
+### Batch mode
+
+With `-b` the script goes into every subdirectory (at any depth) that contains flac-files and tags the files there.
+Directories without a tags.yaml are skipped. If a directory fails, e.g. because of a missing cover.png, the script continues with the next one.
+
+```
+./tag.sh -b "Die drei Fragezeichen"
+```
+
+To tag a whole collection:
+
+```
+./coverexport.sh -b "Die drei Fragezeichen"
+./rb2yaml.py -b "Die drei Fragezeichen"
+./tag.sh -b "Die drei Fragezeichen"
+```
+
+> [!NOTE]
+> Check the tags.yaml files before running tag.sh, the script removes all existing tags and renames the files.
+
+### Renaming of the directory
+
+After tagging, the directory is renamed to the albumnumber and album of the tags.yaml, e.g. `011 Das Gespensterschloß`.
+The directory is not renamed if
+- a directory with this name already exists
+- the disctotal is greater than 1, as all discs of the album would get the same name
+
 ### Errors and exit-codes
 - please provide directory path of files to be tagged
   - exit-code: 1
@@ -46,6 +73,8 @@ This is why I came up with the idea of having a file inside the folder of each a
   - exit-code: 5
 - wrong or missing yq: mikefarah's yq is needed
   - exit-code: 7
+- batch mode: at least one directory failed
+  - exit-code: 8
 
 ## coverexport.sh
 
