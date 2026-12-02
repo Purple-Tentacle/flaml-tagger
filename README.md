@@ -95,6 +95,24 @@ Run rb2yaml.py, providing one of
 ./rb2yaml.py 100 --disc 2 -o "100 Toteninsel CD 2"
 ```
 
+### Batch mode
+
+With `-b` the script goes into every subdirectory (at any depth) that contains flac-files and writes the tags.yaml there.
+The episode number is taken from the beginning of the name of each directory.
+Directories that already have a tags.yaml are skipped, unless `-f` is given.
+
+```
+./rb2yaml.py -b "Die drei Fragezeichen"
+./rb2yaml.py -b -f "Die drei Fragezeichen"
+```
+
+For episodes with more than one CD the script tries to find out which CD is in the directory:
+- by `CD 2`, `CD B`, `Disc 2` or `Teil 2` in the name of the directory, e.g. `100 Toteninsel CD 2` or `100 Toteninsel/CD 2`
+- otherwise by the number of flac-files, if exactly one CD has this number of titles
+- if all CDs are in one directory, or the CD is not recognised, all titles are written to one list
+
+A warning is printed if the number of flac-files and titles differ, as tag.sh will refuse to tag this directory.
+
 ### What ends up in the yaml
 
 | yaml | source |
@@ -115,6 +133,7 @@ Run rb2yaml.py, providing one of
 ### Options
 
 - `-o`, `--output`: file to write, or a directory to write the tags.yaml to
+- `-b`, `--batch`: batch mode, see above
 - `-f`, `--force`: overwrite an existing file
 - `--disc N`: for episodes with more than one CD, use only the titles of CD N and set discnumber and disctotal. Without it all titles are written to one list.
 - `--all-speakers`: use all speakers of the episode as artists
@@ -124,3 +143,4 @@ Run rb2yaml.py, providing one of
 
 - an existing tags.yaml is not overwritten without `--force`
 - if something is not found on the page, a warning is printed and the value stays empty
+- in batch mode, directories without an episode number in the name and episodes that cannot be loaded are skipped; the exit-code is 1 if this happened

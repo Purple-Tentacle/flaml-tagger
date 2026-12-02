@@ -9,6 +9,8 @@ Usage:
     rb2yaml.py "(011) Das Gespensterschloss"   # album directory (or "." inside it):
                                            # number from its name, writes tags.yaml there
     rb2yaml.py 100 --disc 2                # one CD of a multi-disc episode
+    rb2yaml.py -b "Die drei Fragezeichen"  # batch: a tags.yaml for every album
+                                           # directory with flac-files below it
 
 Only the Python standard library is needed.
 """
@@ -18,6 +20,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.request
 
 URL_TEMPLATE = "https://www.rocky-beach.com/hoerspiel/folgen/{:03d}.html"
@@ -72,7 +75,7 @@ def rows(fragment):
             yield cells[0], cells[1]
 
 
-def parse(page, source="", disc=None):
+def parse(page, source=""):
     secs = sections(page)
     warnings = []
 
@@ -107,18 +110,7 @@ def parse(page, source="", disc=None):
         items = [t for t in items if t]
         if items:
             discs.append(items)
-    discnumber, disctotal = 1, 1
-    if disc is not None:
-        if not 1 <= disc <= len(discs):
-            sys.exit("error: --disc {} given, but the page lists {} disc(s)".format(disc, len(discs)))
-        tracks = discs[disc - 1]
-        discnumber, disctotal = disc, len(discs)
-    else:
-        tracks = [t for d in discs for t in d]
-        if len(discs) > 1:
-            warnings.append("page lists {} discs, all tracks were put into one list; "
-                            "use --disc N for a single disc".format(len(discs)))
-    if not tracks:
+    if not discs:
         warnings.append("no tracks found")
 
     return {
@@ -127,11 +119,20 @@ def parse(page, source="", disc=None):
         "description": description,
         "speakers": speakers,
         "conductor": next((v for k, v in studio.items() if "Regie" in k), ""),
-        "discnumber": discnumber,
-        "disctotal": disctotal,
         "date": date,
-        "tracks": tracks,
+        "discs": discs,
     }, warnings
+
+
+def select_disc(data, disc):
+    """Set tracks, discnumber and disctotal: one disc, or with disc=None all tracks."""
+    discs = data["discs"]
+    if disc is None:
+        data.update(tracks=[t for d in discs for t in d], discnumber=1, disctotal=1)
+    elif 1 <= disc <= len(discs):
+        data.update(tracks=discs[disc - 1], discnumber=disc, disctotal=len(discs))
+    else:
+        raise ValueError("disc {} wanted, but the page lists {} disc(s)".format(disc, len(discs)))
 
 
 def pick_artists(speakers, all_speakers):
@@ -179,10 +180,120 @@ def to_yaml(data, artists, args):
     return "\n".join(out) + "\n"
 
 
+NUMBER_RE = re.compile(r"\D{0,3}(\d{1,3})(?!\d)")
+DISC_RE = re.compile(r"\b(?:CD|Disc|Disk|Teil)\s*[-_]?\s*(\d|[A-F])\b", re.I)
+
+
+def episode_number(directory):
+    """Episode number from the start of the directory name ("011 ...", "(011) ...")."""
+    m = NUMBER_RE.match(os.path.basename(os.path.abspath(directory)))
+    return m.group(1) if m else None
+
+
+def count_flacs(directory):
+    return sum(1 for f in os.listdir(directory)
+               if f.lower().endswith(".flac") and os.path.isfile(os.path.join(directory, f)))
+
+
+def build(source, args):
+    """Fetch and parse one episode. Returns (data, warnings); disc is not yet selected."""
+    page, source = fetch(source)
+    data, warnings = parse(page, source)
+    data["artists"] = pick_artists(data["speakers"], args.all_speakers)
+    if not data["artists"]:
+        warnings.append("no speakers found for artists")
+    if not data["conductor"]:
+        warnings.append("director (Regie) not found")
+    return data, warnings
+
+
+def guess_disc(data, directory, flacs):
+    """Batch mode: which disc of a multi-disc episode is in this directory?
+    Returns (disc or None, note)."""
+    discs = data["discs"]
+    if len(discs) < 2:
+        return None, ""
+    total = sum(len(d) for d in discs)
+    # "CD 2", "Disc B" ... in the directory name
+    m = DISC_RE.search(os.path.basename(directory))
+    if m:
+        d = m.group(1).upper()
+        disc = int(d) if d.isdigit() else ord(d) - ord("A") + 1
+        if 1 <= disc <= len(discs):
+            return disc, ""
+    if flacs == total:
+        return None, ""
+    # otherwise the disc with the matching number of tracks, if there is exactly one
+    fits = [i + 1 for i, d in enumerate(discs) if len(d) == flacs]
+    if len(fits) == 1:
+        return fits[0], "disc {} chosen by the number of flac-files".format(fits[0])
+    return None, "page lists {} discs, disc not recognised, all titles written".format(len(discs))
+
+
+def batch(args):
+    """Write a tags.yaml into every directory below args.source that has flac-files."""
+    root = args.source
+    if not os.path.isdir(root):
+        sys.exit("error: not a directory: " + root)
+    cache = {}
+    counts = {"written": 0, "skipped": 0, "failed": 0}
+    for directory, subdirs, _ in os.walk(root):
+        subdirs.sort()
+        if os.path.samefile(directory, root):
+            continue
+        flacs = count_flacs(directory)
+        if not flacs:
+            continue
+        target = os.path.join(directory, "tags.yaml")
+        if os.path.exists(target) and not args.force:
+            print("tags.yaml exists, skipping " + directory)
+            counts["skipped"] += 1
+            continue
+        # "100 Toteninsel/CD 2": the number can also come from the parent directory
+        number = None
+        if not DISC_RE.match(os.path.basename(directory)):  # "CD 1" is not episode 1
+            number = episode_number(directory)
+        number = number or episode_number(os.path.dirname(os.path.abspath(directory)))
+        if not number:
+            print("no episode number in the directory name, skipping " + directory)
+            counts["failed"] += 1
+            continue
+        number = int(number)
+        if number not in cache:
+            if cache:
+                time.sleep(1)  # be gentle to the server
+            try:
+                cache[number] = build(str(number), args)
+            except OSError as err:
+                cache[number] = err
+        if isinstance(cache[number], OSError):
+            print("cannot read episode {}: {}, skipping {}".format(number, cache[number], directory))
+            counts["failed"] += 1
+            continue
+        data, warnings = cache[number]
+        data = dict(data)
+        disc, note = guess_disc(data, directory, flacs)
+        select_disc(data, disc)
+        with open(target, "w", encoding="utf-8") as fh:
+            fh.write(to_yaml(data, data["artists"], args))
+        counts["written"] += 1
+        print("wrote " + target)
+        notes = list(warnings) + ([note] if note else [])
+        if len(data["tracks"]) != flacs:
+            notes.append("{} flac-files, but {} titles".format(flacs, len(data["tracks"])))
+        for n in notes:
+            print("  warning: " + n)
+    print("written: {written}, skipped: {skipped}, failed: {failed}".format(**counts))
+    sys.exit(1 if counts["failed"] else 0)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("source", help="episode number, page URL, local html file or album directory")
     ap.add_argument("-o", "--output", help="output file, or a directory (writes tags.yaml into it)")
+    ap.add_argument("-b", "--batch", action="store_true",
+                    help="source is a directory: write a tags.yaml into every "
+                         "directory below it that contains flac-files")
     ap.add_argument("-f", "--force", action="store_true", help="overwrite an existing file")
     ap.add_argument("--all-speakers", action="store_true",
                     help="use every speaker as artist instead of only Justus, Peter and Bob")
@@ -193,27 +304,31 @@ def main():
                     help="multi-disc episodes: only the tracks of disc N")
     args = ap.parse_args()
 
+    if args.batch:
+        if args.output or args.disc:
+            ap.error("--batch cannot be combined with --output or --disc")
+        batch(args)
+
     if os.path.isdir(args.source):
         # album directory: take the episode number from its name, write tags.yaml into it
         directory = os.path.abspath(args.source)
-        m = re.match(r"\D{0,3}(\d{1,3})(?!\d)", os.path.basename(directory))
-        if not m:
+        number = episode_number(directory)
+        if not number:
             sys.exit("error: no episode number at the start of the directory name: "
                      + os.path.basename(directory))
-        args.source = m.group(1)
+        args.source = number
         if not args.output:
             args.output = directory
 
     try:
-        page, source = fetch(args.source)
-    except OSError as err:
-        sys.exit("error: cannot read {}: {}".format(args.source, err))
-    data, warnings = parse(page, source, args.disc)
-    artists = pick_artists(data["speakers"], args.all_speakers)
-    if not artists:
-        warnings.append("no speakers found for artists")
-    if not data["conductor"]:
-        warnings.append("director (Regie) not found")
+        data, warnings = build(args.source, args)
+        select_disc(data, args.disc)
+    except (OSError, ValueError) as err:
+        sys.exit("error: {}: {}".format(args.source, err))
+    artists = data["artists"]
+    if args.disc is None and len(data["discs"]) > 1:
+        warnings.append("page lists {} discs, all tracks were put into one list; "
+                        "use --disc N for a single disc".format(len(data["discs"])))
     for w in warnings:
         print("warning: " + w, file=sys.stderr)
 
