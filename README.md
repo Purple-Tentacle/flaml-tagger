@@ -50,9 +50,9 @@ See [Tagging a whole collection](#tagging-a-whole-collection) for the complete p
 ### Renaming of the directory
 
 After tagging, the directory is renamed to the albumnumber and album of the tags.yaml, e.g. `011 Das Gespensterschloß`.
-The directory is not renamed if
-- a directory with this name already exists
-- the disctotal is greater than 1, as all discs of the album would get the same name
+The directory is not renamed if a directory with this name already exists.
+
+For episodes with more than one CD, give each CD its own album in the tags.yaml, e.g. `Feuermond CD1`, `Feuermond CD2`. With the same album for all CDs only the first directory is renamed, as the others would get the same name.
 
 ### Errors and exit-codes
 - please provide directory path of files to be tagged
@@ -282,7 +282,7 @@ The last line shows the result, e.g. `tagged: 195, skipped: 3, failed: 5`.
 - skipped: directories without a tags.yaml
 - failed: listed with `failed: ...`, the line above shows the reason, see the errors of tag.sh
 
-Directories of episodes with more than one CD are not renamed, and a directory is not renamed if a directory with the new name already exists.
+A directory is not renamed if a directory with the new name already exists. This happens for episodes with more than one CD, if all CDs have the same album in the tags.yaml.
 
 ## 6. Fix the rest
 

@@ -133,9 +133,6 @@ done
 target="$(dirname "$1")/$album"
 if [ "$(basename "$1")" == "$album" ]; then
     echo "directory name is ok, no rename needed"
-elif [ "$disctotal" -gt 1 ] 2>/dev/null; then
-    # all discs of an album would get the same directory name
-    echo "disc $discnumber of $disctotal, directory is not renamed"
 elif [ -e "$target" ]; then
     echo "not renaming directory, $target already exists"
 else
