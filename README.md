@@ -42,13 +42,7 @@ Directories without a tags.yaml are skipped. If a directory fails, e.g. because 
 ./tag.sh -b "Die drei Fragezeichen"
 ```
 
-To tag a whole collection:
-
-```
-./coverexport.sh -b "Die drei Fragezeichen"
-./rb2yaml.py -b "Die drei Fragezeichen"
-./tag.sh -b "Die drei Fragezeichen"
-```
+See [Tagging a whole collection](#tagging-a-whole-collection) for the complete procedure.
 
 > [!NOTE]
 > Check the tags.yaml files before running tag.sh, the script removes all existing tags and renames the files.
@@ -173,3 +167,102 @@ A warning is printed if the number of flac-files and titles differ, as tag.sh wi
 - an existing tags.yaml is not overwritten without `--force`
 - if something is not found on the page, a warning is printed and the value stays empty
 - in batch mode, directories without an episode number in the name and episodes that cannot be loaded are skipped; the exit-code is 1 if this happened
+
+# Tagging a whole collection
+
+All three scripts have a batch mode (`-b`), so a complete collection of Die drei Fragezeichen can be tagged in three steps: export the covers, create the tags.yaml files, tag the files.
+In the examples the collection is in the directory `Die drei Fragezeichen`.
+
+## 1. Prepare the collection
+
+- One directory per episode, containing the flac-files of this episode.
+- The name of each directory must begin with the number of the episode, e.g. `011 Das Gespensterschloss` or `(011) Das Gespensterschloss`. The rest of the name does not matter.
+- The flac-files must be in the right alphabetical order, as the titles are assigned in this order.
+- Episodes with more than one CD: one directory per CD, with `CD 1`, `CD 2`, ... in the name, e.g. `100 Toteninsel CD 2` or `100 Toteninsel/CD 2`. All CDs in one directory work as well, then the titles are numbered consecutively.
+
+```
+Die drei Fragezeichen
+├── (011) Das Gespensterschloss
+│   ├── 01 - Man spricht vom Gespensterschloss.flac
+│   ├── 02 - Echo aus dem Jenseits.flac
+│   └── ...
+├── (012) Der seltsame Wecker
+└── 100 Toteninsel
+    ├── CD 1
+    ├── CD 2
+    └── CD 3
+```
+
+> [!WARNING]
+> tag.sh removes all existing tags, renames the files and renames the directories. This cannot be undone, so make a backup of the collection first.
+
+## 2. Export the covers
+
+```
+./coverexport.sh -b "Die drei Fragezeichen"
+```
+
+This writes a cover.png to every directory, taken from the first flac-file.
+Directories that already have a cover.png are skipped.
+
+The last line shows the result, e.g. `exported: 198, skipped: 2, failed: 3`.
+The failed directories are the ones without a cover in the flac-files, they are listed with `no cover exported for ...`. Put a cover.png into these directories by hand.
+
+## 3. Create the tags.yaml files
+
+```
+./rb2yaml.py -b "Die drei Fragezeichen"
+```
+
+This loads the page of each episode from rocky-beach.com and writes a tags.yaml to every directory.
+The script waits a second between two episodes, so this takes a few minutes for a big collection.
+Directories that already have a tags.yaml are skipped.
+
+Check the output for warnings, these directories need attention:
+
+| message | what to do |
+| --- | --- |
+| `8 flac-files, but 9 titles` | The files do not match the track list of the page, tag.sh will refuse this directory. Remove or add titles in the tags.yaml, or fix the files. |
+| `page lists 3 discs, disc not recognised, all titles written` | Add `CD 1`, `CD 2`, ... to the name of the directory and run the script again for this directory with `-f`, or use `./rb2yaml.py <directory> --disc N -f`. |
+| `disc 2 chosen by the number of flac-files` | The CD was guessed, check that it is the right one. |
+| `no episode number in the directory name, skipping ...` | Rename the directory, or create the tags.yaml by hand. |
+| `cannot read episode ...` | There is no page for this number, or the server did not answer. Run the script again later, or create the tags.yaml by hand. |
+
+## 4. Check the tags.yaml files
+
+The tags.yaml files can be edited before tagging, this is the moment to fix what you do not like:
+
+- The album is used for the name of the directory, the titles for the names of the files. They are written as on the page, e.g. `Das Gespensterschloß` with ß.
+- Special characters like ! or ? are already removed from album and titles.
+- Specials and other episodes that are not on rocky-beach.com need a tags.yaml written by hand, see the tags.yaml in this repository.
+
+To list the album of all files:
+
+```
+grep -H "^album:" "Die drei Fragezeichen"/*/tags.yaml
+```
+
+## 5. Tag the files
+
+```
+./tag.sh -b "Die drei Fragezeichen"
+```
+
+For every directory with a tags.yaml this removes the old tags, writes the gains/peaks, sets the new tags and the cover, renames the files to `<tracknumber> <title>.flac` and renames the directory to `<albumnumber> <album>`.
+Calculating the gains/peaks takes some time.
+
+The last line shows the result, e.g. `tagged: 195, skipped: 3, failed: 5`.
+- skipped: directories without a tags.yaml
+- failed: listed with `failed: ...`, the line above shows the reason, see the errors of tag.sh
+
+Directories of episodes with more than one CD are not renamed, and a directory is not renamed if a directory with the new name already exists.
+
+## 6. Fix the rest
+
+Fix the failed directories (missing cover.png, wrong number of titles) and tag them one by one:
+
+```
+./tag.sh "Die drei Fragezeichen/057 Tatort Zirkus"
+```
+
+Running `./tag.sh -b` again works as well, but it tags all directories again, including the ones that are already done.
