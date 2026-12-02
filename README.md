@@ -20,7 +20,7 @@ This is why I came up with the idea of having a file inside the folder of each a
 1. Put the tags.yaml file in the directory where the flac-files are
 2. Enter the tag information to the tags.yaml file
 3. Put a cover.png into the directory, or export it using coverexport.sh
-4. Run the tags.sh, providing the directory with the flac-files, **without a trailing /**
+4. Run the tags.sh, providing the directory with the flac-files
 
 ### Examples
 
@@ -41,15 +41,14 @@ This is why I came up with the idea of having a file inside the folder of each a
   - exit-code: 4
 - less flac-files than definitions in yaml: 7
   - exit-code: 5
-- please provide directory argument without trailing /
-  - exit-code: 6
+- wrong or missing yq: mikefarah's yq is needed
+  - exit-code: 7
 
 ## coverexport.sh
 
 Run the coverexport.sh, providing the directory with the flac-files
 > [!NOTE]
-> The script tries to export the cover from the first file in the directory
-> Besides checking if a directory was provided, there is no error handling.
+> The script tries to export the cover from the first flac-file in the directory
 
 ### Examples
 
@@ -57,6 +56,16 @@ Run the coverexport.sh, providing the directory with the flac-files
 ./coverexport.sh 004\ Die\ schwarze\ Katze
 ./coverexport.sh "004 Die schwarze Katze"
 ./coverexport.sh '004 Die schwarze Katze'
+```
+
+### Batch mode
+
+With `-b` the script goes into every subdirectory (at any depth) that contains flac-files and exports the cover there.
+Directories that already have a cover.png are skipped, unless `-f` is given.
+
+```
+./coverexport.sh -b "Die drei Fragezeichen"
+./coverexport.sh -b -f "Die drei Fragezeichen"
 ```
 
 ### Errors and exit-codes

@@ -4,6 +4,18 @@ if [ -z "$1" ]; then
     exit 1
 fi
 
+# this script needs mikefarah's yq (https://github.com/mikefarah/yq);
+# the python yq (jq wrapper, e.g. "apt install yq") has a different syntax
+if ! yq --version 2>/dev/null | grep -q mikefarah; then
+    echo "wrong or missing yq: mikefarah's yq is needed, see https://github.com/mikefarah/yq"
+    exit 7
+fi
+
+# a trailing / on the directory argument is fine, drop it
+if [ "$1" != "/" ]; then
+    set -- "${1%/}"
+fi
+
 # check if tags.yaml file exists
 if [ ! -f "$1"/tags.yaml ]; then
     echo "file tags.yaml does not exist in directory" "$1"
@@ -25,13 +37,6 @@ if ((num_files > tracktotal)); then
 elif ((num_files < tracktotal)); then
     echo "less flac-files than definitions in yaml:" "$num_files"
     exit 5
-fi
-
-# check if directory argument has a trailing /
-# this would lead to issues with folder renaming
-if [ "${1: -1}" == "/" ];then
-    echo "please provide directory argument without trailing /"
-    exit 6
 fi
 
 album="$(yq '.albumnumber' "$1"/tags.yaml) $(yq '.album' "$1"/tags.yaml)"
@@ -83,9 +88,11 @@ done
 
 #mv "$1" "$album" &> /dev/null #rename directory
 # compare current directory name with intended name
-if [ "$1" != "$album" ]; then
-    echo "renaming directory to" "$1"
-    mv "$1" "$album" #rename directory
+# the renamed directory stays next to the old one
+target="$(dirname "$1")/$album"
+if [ "$(basename "$1")" != "$album" ]; then
+    echo "renaming directory to" "$target"
+    mv "$1" "$target" #rename directory
 else
     echo "directory name is ok, no rename needed"
 fi
