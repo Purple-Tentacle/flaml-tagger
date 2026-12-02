@@ -20,28 +20,76 @@ if [ -z "$1" ]; then
     exit 1
 fi
 
-# export the cover of the first flac-file in directory $1
+if [ ! -d "$1" ]; then
+    echo "not a directory: $1"
+    exit 2
+fi
+
+# Export the cover of the first flac-file in directory $1.
+# Returns 0 if cover.png was written, otherwise 3 (no flac-file) or 4 (export
+# failed) and leaves the reason in $reason.
+reason=""
 export_cover() {
-    local file
-    file=$(find "$1" -maxdepth 1 -type f -iname '*.flac' | sort | head -n 1)
+    local dir="$1" file tmp err
+    reason=""
+    file=$(find "$dir" -maxdepth 1 -type f -iname '*.flac' | sort | head -n 1)
     if [ -z "$file" ]; then
-        echo "no flac-file in $1"
-        return 1
+        reason="no flac-file in the directory"
+        return 3
+    fi
+    if [ ! -r "$file" ]; then
+        reason="cannot read $(basename "$file")"
+        return 4
+    fi
+    if [ ! -w "$dir" ]; then
+        reason="directory is not writable"
+        return 4
     fi
     echo "$file"
-    metaflac --export-picture-to="$1/cover.png" "$file"
+    # export to a temporary file, so that a failed export never damages an existing cover.png
+    tmp="$dir/.cover.png.tmp"
+    if ! err=$(metaflac --export-picture-to="$tmp" "$file" 2>&1); then
+        rm -f "$tmp"
+        case "$err" in
+            *"no PICTURE block"*) reason="no cover in $(basename "$file")" ;;
+            "") reason="metaflac failed for $(basename "$file")" ;;
+            # last line of the metaflac message, without the file name in front
+            *) reason="$(basename "$file"): $(echo "$err" | grep -v '^$' | head -n 1 | sed 's/^.*: ERROR: //')" ;;
+        esac
+        return 4
+    fi
+    if [ ! -s "$tmp" ]; then
+        rm -f "$tmp"
+        reason="exported cover of $(basename "$file") is empty"
+        return 4
+    fi
+    if ! mv -f "$tmp" "$dir/cover.png"; then
+        rm -f "$tmp"
+        reason="cannot write cover.png"
+        return 4
+    fi
+    return 0
 }
 
 if [ "$batch" -eq 0 ]; then
     export_cover "$1"
-    exit
+    status=$?
+    if [ "$status" -ne 0 ]; then
+        echo "error: $1: $reason"
+    fi
+    exit "$status"
 fi
 
 # batch mode: every directory below $1 that contains flac-files
 exported=0
 skipped=0
-failed=0
+problems=()
 while IFS= read -r -d '' dir; do
+    if [ ! -r "$dir" ] || [ ! -x "$dir" ]; then
+        echo "error: $dir: cannot read the directory"
+        problems+=("$dir: cannot read the directory")
+        continue
+    fi
     if [ -z "$(find "$dir" -maxdepth 1 -type f -iname '*.flac' -print -quit)" ]; then
         continue
     fi
@@ -51,10 +99,18 @@ while IFS= read -r -d '' dir; do
     elif export_cover "$dir"; then
         exported=$((exported + 1))
     else
-        echo "no cover exported for $dir"
-        failed=$((failed + 1))
+        echo "error: $dir: $reason"
+        problems+=("$dir: $reason")
     fi
-done < <(find "$1" -mindepth 1 -type d -print0 | sort -z)
+done < <(find "$1" -mindepth 1 -type d -print0 2>/dev/null | sort -z)
 
-echo "exported: $exported, skipped: $skipped, failed: $failed"
-[ "$failed" -eq 0 ]
+echo
+echo "exported: $exported, skipped: $skipped, failed: ${#problems[@]}"
+if [ "${#problems[@]}" -gt 0 ]; then
+    echo
+    echo "directories with problems:"
+    for problem in "${problems[@]}"; do
+        echo "  $problem"
+    done
+    exit 5
+fi

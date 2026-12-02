@@ -94,9 +94,35 @@ Directories that already have a cover.png are skipped, unless `-f` is given.
 ./coverexport.sh -b -f "Die drei Fragezeichen"
 ```
 
+At the end the script prints the result and a list of all directories where something went wrong, together with the reason:
+
+```
+exported: 195, skipped: 2, failed: 3
+
+directories with problems:
+  Die drei Fragezeichen/057 Tatort Zirkus: no cover in 01 Absturz.flac
+  Die drei Fragezeichen/061 Diamantenschmuggel: 01 Die Entführung.flac: reading metadata, status = "FLAC__METADATA_CHAIN_STATUS_NOT_A_FLAC_FILE"
+  Die drei Fragezeichen/099 Rufmord: directory is not writable
+```
+
+An existing cover.png is only replaced if the export was successful.
+
 ### Errors and exit-codes
 - please provide directory path
   - exit-code: 1
+- not a directory: [directory]
+  - exit-code: 2
+- no flac-file in the directory
+  - exit-code: 3
+- the cover could not be exported, the reason is shown:
+  - no cover in [file]
+  - cannot read [file]
+  - directory is not writable
+  - cannot read the directory (batch mode)
+  - [file]: [message of metaflac], e.g. if the file is damaged
+  - exit-code: 4
+- batch mode: at least one directory failed, see the list of directories with problems
+  - exit-code: 5
 
 ## rb2yaml.py
 
@@ -206,7 +232,7 @@ This writes a cover.png to every directory, taken from the first flac-file.
 Directories that already have a cover.png are skipped.
 
 The last line shows the result, e.g. `exported: 198, skipped: 2, failed: 3`.
-The failed directories are the ones without a cover in the flac-files, they are listed with `no cover exported for ...`. Put a cover.png into these directories by hand.
+If something went wrong, a list of `directories with problems` follows, with the reason for each directory. Most of the time this is `no cover in ...`, as the flac-file has no cover: put a cover.png into these directories by hand.
 
 ## 3. Create the tags.yaml files
 
