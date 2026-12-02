@@ -1,13 +1,19 @@
 #!/bin/bash
 # Tag the flac-files of a directory based on its tags.yaml.
-#   tag.sh <directory>      one directory
-#   tag.sh -b <directory>   batch: every subdirectory with flac-files
+#   tag.sh [-n] <directory>      one directory
+#   tag.sh -b [-n] <directory>   batch: every subdirectory with flac-files
+#   -n: do not scan for gains/peaks and do not write them to the files
 
 batch=0
-if [ "$1" == "-b" ]; then
-    batch=1
-    shift
-fi
+gain=1
+while getopts "bn" opt; do
+    case "$opt" in
+        b) batch=1 ;;
+        n) gain=0 ;;
+        *) echo "usage: $0 [-b] [-n] <directory>"; exit 1 ;;
+    esac
+done
+shift $((OPTIND - 1))
 
 if [ -z "$1" ]; then
     echo "please provide directory path of files to be tagged"
@@ -43,7 +49,11 @@ if [ "$batch" -eq 1 ]; then
             continue
         fi
         echo "=== $dir"
-        if "$BASH" "$0" "$dir"; then
+        options=()
+        if [ "$gain" -eq 0 ]; then
+            options+=(-n)
+        fi
+        if "$BASH" "$0" "${options[@]}" "$dir"; then
             tagged=$((tagged + 1))
         else
             echo "failed: $dir"
@@ -94,8 +104,12 @@ disctotal=$(yq '.disctotal' "$1"/tags.yaml)
 
 echo "removing all tags in directory" "$1"
 metaflac --remove-all "$1"/*.flac # revove all tags
-echo "scanning and writing gains/peaks, this will take some time"
-metaflac --add-replay-gain "$1"/*.flac #scan for and write gains/peaks
+if [ "$gain" -eq 1 ]; then
+    echo "scanning and writing gains/peaks, this will take some time"
+    metaflac --add-replay-gain "$1"/*.flac #scan for and write gains/peaks
+else
+    echo "skipping gains/peaks"
+fi
 
 i=0 # initialize index
 echo "setting tags"

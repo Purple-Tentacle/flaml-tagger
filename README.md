@@ -33,6 +33,16 @@ This is why I came up with the idea of having a file inside the folder of each a
 ./tag.sh '004 Die schwarze Katze'
 ```
 
+### Without gains/peaks
+
+By default the script scans the files and writes the gains/peaks (ReplayGain) to them, which takes most of the time.
+With `-n` this is skipped. As all existing tags are removed, the files have no gains/peaks afterwards.
+
+```
+./tag.sh -n "004 Die schwarze Katze"
+./tag.sh -b -n "Die drei Fragezeichen"
+```
+
 ### Batch mode
 
 With `-b` the script goes into every subdirectory (at any depth) that contains flac-files and tags the files there.
@@ -290,7 +300,7 @@ grep -H "^album:" "Die drei Fragezeichen"/*/tags.yaml
 ```
 
 For every directory with a tags.yaml this removes the old tags, writes the gains/peaks, sets the new tags and the cover, renames the files to `<tracknumber> <title>.flac` and renames the directory to `<albumnumber> <album>`.
-Calculating the gains/peaks takes some time.
+Calculating the gains/peaks takes some time. Use `./tag.sh -b -n` to skip this, the files then have no gains/peaks.
 
 The last line shows the result, e.g. `tagged: 195, skipped: 3, failed: 5`.
 - skipped: directories without a tags.yaml
