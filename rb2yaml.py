@@ -87,7 +87,11 @@ def parse(page, source=""):
 
     # album title: <title>Das Gespensterschloß (Hörspiel)</title>
     m = re.search(r"<title>(.*?)</title>", page, flags=re.S | re.I)
-    album = re.sub(r"\s*\(H.rspiel\)\s*$", "", text(m.group(1))) if m else ""
+    album = re.sub(r"\s*\([^()]*H.rspiel\)\s*$", "", text(m.group(1))) if m else ""
+    # specials: "... und der Tornadojäger" -> "Der Tornadojäger"
+    m = re.match(r"\.\.\.\s*und\s+(.+)", album)
+    if m:
+        album = m.group(1)[0].upper() + m.group(1)[1:]
     if not album:
         warnings.append("album title not found")
 
@@ -113,15 +117,49 @@ def parse(page, source=""):
         items = [t for t in items if t]
         if items:
             discs.append(items)
+    if not discs:
+        discs = br_tracks(find_section(secs, "Tracks"))
     return {
         "number": number,
         "album": album,
         "description": description,
         "speakers": speakers,
-        "conductor": next((v for k, v in studio.items() if "Regie" in k), ""),
+        "conductor": director(studio),
         "date": date,
         "discs": discs,
     }, warnings
+
+
+def br_tracks(fragment):
+    """Track list of the specials: one title per line, separated by <br>,
+    a line "CD 1" starts the next disc."""
+    discs = []
+    current = None
+    fragment = re.split(r"<td[^>]*>\s*</td>|</table>", fragment, flags=re.I)[0]
+    for line in re.split(r"<br\s*/?>|<p[^>]*>", fragment, flags=re.I):
+        line = text(line)
+        if not line:
+            continue
+        if re.fullmatch(r"(CD|Disc|Teil)\s*[0-9A-F]\s*:?", line, flags=re.I):
+            current = None
+            continue
+        if current is None:
+            current = []
+            discs.append(current)
+        current.append(line)
+    return discs
+
+
+def director(studio):
+    """Regie, Produktion und Regie, Sprachregie ... but not Tonregie."""
+    keys = list(studio)
+    for wanted in (lambda k: k.strip() == "Regie",
+                   lambda k: "Regie" in k,
+                   lambda k: "regie" in k.lower() and "ton" not in k.lower()):
+        for k in keys:
+            if wanted(k):
+                return studio[k]
+    return ""
 
 
 def select_disc(data, disc):
@@ -301,6 +339,8 @@ def main():
     ap.add_argument("-f", "--force", action="store_true", help="overwrite an existing file")
     ap.add_argument("--all-speakers", action="store_true",
                     help="use every speaker as artist instead of only Justus, Peter and Bob")
+    ap.add_argument("--album", help="album, instead of the title of the page")
+    ap.add_argument("--albumnumber", help="album number, e.g. for specials without a number")
     ap.add_argument("--albumartist", default="Die drei Fragezeichen")
     ap.add_argument("--genre", default="Hörspiel")
     ap.add_argument("--organisation", default="EUROPA")
@@ -331,6 +371,16 @@ def main():
         sys.exit("error: {}: {}".format(args.source, err))
     if not data["tracks"]:
         sys.exit("error: {}: no tracks found on the page, nothing written".format(args.source))
+    if args.album:
+        data["album"] = args.album
+    if args.albumnumber:
+        data["number"] = args.albumnumber
+    elif not data["number"] and args.output and os.path.isdir(args.output):
+        # specials have no number on the page: take it from the output directory
+        number = episode_number(args.output)
+        if number:
+            data["number"] = "{:03d}".format(int(number))
+    warnings = [w for w in warnings if data["number"] == "" or w != "episode number not found"]
     artists = data["artists"]
     if args.disc is None and len(data["discs"]) > 1:
         warnings.append("page lists {} discs, all tracks were put into one list; "

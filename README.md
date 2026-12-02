@@ -162,6 +162,18 @@ For episodes with more than one CD the script tries to find out which CD is in t
 
 A warning is printed if the number of flac-files and titles differ, as tag.sh will refuse to tag this directory.
 
+### Specials
+
+Specials have no number and their own pages, e.g. the planetarium specials at `https://www.rocky-beach.com/hoerspiel/folgen/pl01.html` to `pl07.html`. Provide the URL of the page and the directory:
+
+```
+./rb2yaml.py https://www.rocky-beach.com/hoerspiel/folgen/pl02.html -o "(999) Planetarium Special - Der Tornadojaeger"
+./rb2yaml.py https://www.rocky-beach.com/hoerspiel/folgen/pl03.html --disc 2 --album "Das kalte Auge CD2" -o "(999) Planetarium Special - Das kalte Auge - CD2"
+```
+
+As there is no number on the page, the albumnumber is taken from the beginning of the name of the directory given with `-o`, or from `--albumnumber`.
+The batch mode does not work for specials, as the page cannot be found by the number.
+
 ### What ends up in the yaml
 
 | yaml | source |
@@ -186,6 +198,8 @@ A warning is printed if the number of flac-files and titles differ, as tag.sh wi
 - `-f`, `--force`: overwrite an existing file
 - `--disc N`: for episodes with more than one CD, use only the titles of CD N and set discnumber and disctotal. Without it all titles are written to one list.
 - `--all-speakers`: use all speakers of the episode as artists
+- `--album`: use this album instead of the title of the page
+- `--albumnumber`: use this albumnumber instead of the number of the page
 - `--albumartist`, `--genre`, `--organisation`: change the fixed values
 
 ### Errors
