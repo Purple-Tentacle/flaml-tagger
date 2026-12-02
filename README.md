@@ -1,7 +1,8 @@
 # What
 
 The main script is tag.sh, it tags flac-files based on a yaml file named tags.yaml.
-A second script, coverexport.sh extracts the cover from the first file in the provided directory and writes it to cover.png
+A second script, coverexport.sh extracts the cover from the first flac-file in the provided directory and writes it to cover.png
+A third script, rb2yaml.py creates the tags.yaml from an episode page of [rocky-beach.com](https://www.rocky-beach.com/hoerspiel/hoerueber.html).
 
 #  Why
 
@@ -10,15 +11,17 @@ This is why I came up with the idea of having a file inside the folder of each a
 
 # Prerequisites
 - [yq](https://github.com/mikefarah/yq?tab=readme-ov-file) to parse the yaml file
+  - it must be mikefarah's yq, the python yq (e.g. from `apt install yq`) does not work
 - [metaflac](https://xiph.org/flac/documentation_tools_metaflac.html) to tag the flac-files
 - The files must be in the right alphabetical order
+- python3 for rb2yaml.py, no additional modules are needed
 
 # Usage
 
 ## tags.sh
 
 1. Put the tags.yaml file in the directory where the flac-files are
-2. Enter the tag information to the tags.yaml file
+2. Enter the tag information to the tags.yaml file, or create the file using rb2yaml.py
 3. Put a cover.png into the directory, or export it using coverexport.sh
 4. Run the tags.sh, providing the directory with the flac-files
 
@@ -72,3 +75,52 @@ Directories that already have a cover.png are skipped, unless `-f` is given.
 - please provide directory path
   - exit-code: 1
 
+## rb2yaml.py
+
+Creates the tags.yaml for an episode of Die drei Fragezeichen from its page on rocky-beach.com, e.g. https://www.rocky-beach.com/hoerspiel/folgen/011.html
+
+Run rb2yaml.py, providing one of
+- the directory with the flac-files: the episode number is taken from the beginning of the directory name (`011 ...` or `(011) ...`) and the tags.yaml is written to this directory
+- an episode number or the URL of the episode page: the yaml is printed, or written to the file or directory given with `-o`
+- a saved html file of the episode page
+
+### Examples
+
+```
+./rb2yaml.py "(011) Das Gespensterschloss"
+./rb2yaml.py .
+./rb2yaml.py 11
+./rb2yaml.py 11 -o "011 Das Gespensterschloss"
+./rb2yaml.py https://www.rocky-beach.com/hoerspiel/folgen/011.html
+./rb2yaml.py 100 --disc 2 -o "100 Toteninsel CD 2"
+```
+
+### What ends up in the yaml
+
+| yaml | source |
+| --- | --- |
+| titles | the track list of the page |
+| artists | the speakers of Justus Jonas, Peter Shaw and Bob Andrews, for every title |
+| album | the title of the episode |
+| albumnumber | the number of the episode |
+| date | the year of the release date |
+| description | the cover text ("Was die Hülle verspricht ...") |
+| conductor | the director ("Regie") |
+| albumartist, genre, organisation | fixed: Die drei Fragezeichen, Hörspiel, EUROPA |
+
+> [!NOTE]
+> Special characters like ! or ? are removed from the album and the titles, as they are used for the names of the files and the directory.
+> Check the tags.yaml before running tag.sh.
+
+### Options
+
+- `-o`, `--output`: file to write, or a directory to write the tags.yaml to
+- `-f`, `--force`: overwrite an existing file
+- `--disc N`: for episodes with more than one CD, use only the titles of CD N and set discnumber and disctotal. Without it all titles are written to one list.
+- `--all-speakers`: use all speakers of the episode as artists
+- `--albumartist`, `--genre`, `--organisation`: change the fixed values
+
+### Errors
+
+- an existing tags.yaml is not overwritten without `--force`
+- if something is not found on the page, a warning is printed and the value stays empty
